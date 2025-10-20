@@ -7,8 +7,30 @@ except:
 class Metadata():
 
     def get_target_custom_ref_paths(self, target, folder):
+        """
+        Match a target reference to its path, considering both file and directory cases.
+        """
+        # print(f"Searching for target: {target}")
+
         for custom_ref in self.get_custom_refs_paths(folder=folder):
-            if target in custom_ref: return custom_ref
+            # If folder is True, custom_ref is a directory
+            if folder:
+                # Check if the target matches any file in the directory
+                for file in os.listdir(custom_ref):
+                    if file.endswith('.hmm') or file.endswith('.dmnd'):
+                        if target == file.split('.')[0]:  # Match target to file name without extension
+                            matched_path = os.path.join(custom_ref, file)
+                            # print(f"Target matched in folder: {matched_path}")
+                            return matched_path
+            else:
+                # If folder is False, custom_ref is a file
+                ref_basename = os.path.basename(custom_ref)
+                if target == ref_basename.split('.')[0]:  # Match target to file name without extension
+                    # print(f"Target matched directly: {custom_ref}")
+                    return custom_ref
+
+        print(f"Target {target} not found in custom references.")
+        return None
 
     def is_good_annotation(self, to_add):
         if 'unknown' in to_add:
@@ -103,14 +125,14 @@ class Metadata():
             if 'NOGG' in ref_file:
                 taxon_id = 'NOGG'
             else:
-                taxon_id = re.search('NOGT\d+', ref_file).group().replace('NOGT', '')
+                taxon_id = re.search(r'NOGT\d+', ref_file).group().replace('NOGT', '')
             metadata_file = add_slash(self.mantis_paths['NOG'] + taxon_id) + 'metadata.tsv'
             self.get_link_compiled_metadata(dict_hits=dict_hits, ref_file_path=metadata_file)
         elif re.search('NCBI[GT]', ref_file):
             if 'NCBIG' in ref_file:
                 taxon_id = 'NCBIG'
             else:
-                taxon_id = re.search('NCBIT\d+', ref_file).group().replace('NCBIT', '')
+                taxon_id = re.search(r'NCBIT\d+', ref_file).group().replace('NCBIT', '')
             metadata_file = add_slash(self.mantis_paths['NCBI'] + taxon_id) + 'metadata.tsv'
             self.get_link_compiled_metadata(dict_hits=dict_hits, ref_file_path=metadata_file)
             self.is_essential(dict_hits)
@@ -127,10 +149,32 @@ class Metadata():
                                             ref_file_path=self.mantis_paths['tcdb'] + 'metadata.tsv')
         else:
             custom_ref_path = self.get_target_custom_ref_paths(ref_file, folder=True)
+            # print(f'########## custom_ref_path: {custom_ref_path} ##########')
             if custom_ref_path:
-                file_path = add_slash(custom_ref_path) + 'metadata.tsv'
+                # Ensure its a dir using os module
+                if os.path.isdir(custom_ref_path):
+                    file_path = os.path.join(custom_ref_path, 'metadata.tsv')
+                else:
+                    # If its an hmm file, get its parent dir
+                    if custom_ref_path.endswith('.hmm'):
+                        ref_parent_dir = os.path.dirname(custom_ref_path)
+                        file_path = os.path.join(ref_parent_dir, 'metadata.tsv')
+                    else:
+                        # Check if parent is a valid path (e.g. if its a path lacking a file extension)
+                        try:
+                            ref_parent_dir =  os.path.dirname(custom_ref_path)
+                            file_path = os.path.join(ref_parent_dir, 'metadata.tsv')
+                            # print(f'WARNING: Ref path isnt dir or hmm file. Guessing metadata location from parent dir. Check custom ref path: {custom_ref_path}')
+                        except:
+                            print(f'ERROR: Could not find metadata file for custom ref path: {custom_ref_path}')
+                            raise
+                # print(f'INFO: For custom ref file {ref_file} using metadata at {file_path}')
                 if file_exists(file_path):
                     self.get_link_compiled_metadata(dict_hits=dict_hits, ref_file_path=file_path)
+                else:
+                    raise FileNotFoundError(f'Metadata file for custom ref {ref_file} not found at {file_path}.')
+            else:
+                print(f'ERROR: Could not find metadata file for custom ref {ref_file}.')
         for hit in dict_hits:
             self.get_common_links(hit, dict_hits[hit])
             if 'accession' in dict_hits[hit]['link']:   self.get_common_links(dict_hits[hit]['link']['accession'],
@@ -193,37 +237,45 @@ class Metadata():
             line = file.readline()
             while line:
                 line = line.strip('\n').split('\t')
-                query, ref_file, ref_hit, ref_hit_accession, evalue, bitscore, direction, query_len, query_start, query_end, ref_start, ref_end, ref_len = line
-                if self.nog_db == 'hmm' and 'NOG' in ref_file:
-                    ref_hit = ref_hit.split('.')[0]
-                if ref_file not in links_to_get: links_to_get[ref_file] = {}
-                if ref_hit not in links_to_get[ref_file]: links_to_get[ref_file][ref_hit] = {'link': {'hit': ref_hit},
-                                                                                             'lines': []}
-                if ref_hit_accession != '-': links_to_get[ref_file][ref_hit]['link']['accession'] = ref_hit_accession
-                links_to_get[ref_file][ref_hit]['lines'].append(c)
-                lines_info[c] = {'query': query, 'evalue': evalue, 'bitscore': bitscore, 'direction': direction,
-                                 'query_len': query_len,
-                                 'query_start': query_start, 'query_end': query_end, 'ref_start': ref_start,
-                                 'ref_end': ref_end, 'ref_len': ref_len}
-                c += 1
+                
+                # Robustly unpack, handling presence or absence of approx_pident column
+                if len(line) >= 13:
+                    if len(line) == 14:
+                        query, ref_file, ref_hit, ref_hit_accession, evalue, bitscore, direction, query_len, query_start, query_end, ref_start, ref_end, ref_len, _ = line
+                    else: # len == 13
+                        query, ref_file, ref_hit, ref_hit_accession, evalue, bitscore, direction, query_len, query_start, query_end, ref_start, ref_end, ref_len = line
+                    
+                    if self.nog_db == 'hmm' and 'NOG' in ref_file:
+                        ref_hit = ref_hit.split('.')[0]
+                    if ref_file not in links_to_get: links_to_get[ref_file] = {}
+                    if ref_hit not in links_to_get[ref_file]: links_to_get[ref_file][ref_hit] = {'link': {'hit': ref_hit},
+                                                                                                'lines': []}
+                    if ref_hit_accession != '-': links_to_get[ref_file][ref_hit]['link']['accession'] = ref_hit_accession
+                    links_to_get[ref_file][ref_hit]['lines'].append(c)
+                    lines_info[c] = {'query': query, 'evalue': evalue, 'bitscore': bitscore, 'direction': direction,
+                                     'query_len': query_len,
+                                     'query_start': query_start, 'query_end': query_end, 'ref_start': ref_start,
+                                     'ref_end': ref_end, 'ref_len': ref_len}
+                    c += 1
+
                 line = file.readline()
         res = {}
         for ref_file in links_to_get:
             ref_file_links = self.get_hit_links(links_to_get[ref_file], ref_file)
             for ref_hit in ref_file_links:
-                for line in ref_file_links[ref_hit]['lines']:
-                    res[line] = self.generate_interpreted_line(query=lines_info[line]['query'],
+                for line_idx in ref_file_links[ref_hit]['lines']:
+                    res[line_idx] = self.generate_interpreted_line(query=lines_info[line_idx]['query'],
                                                                ref_file=ref_file,
                                                                link=ref_file_links[ref_hit]['link'],
-                                                               evalue=lines_info[line]['evalue'],
-                                                               bitscore=lines_info[line]['bitscore'],
-                                                               direction=lines_info[line]['direction'],
-                                                               query_len=lines_info[line]['query_len'],
-                                                               query_start=lines_info[line]['query_start'],
-                                                               query_end=lines_info[line]['query_end'],
-                                                               ref_start=lines_info[line]['ref_start'],
-                                                               ref_end=lines_info[line]['ref_end'],
-                                                               ref_len=lines_info[line]['ref_len'],
+                                                               evalue=lines_info[line_idx]['evalue'],
+                                                               bitscore=lines_info[line_idx]['bitscore'],
+                                                               direction=lines_info[line_idx]['direction'],
+                                                               query_len=lines_info[line_idx]['query_len'],
+                                                               query_start=lines_info[line_idx]['query_start'],
+                                                               query_end=lines_info[line_idx]['query_end'],
+                                                               ref_start=lines_info[line_idx]['ref_start'],
+                                                               ref_end=lines_info[line_idx]['ref_end'],
+                                                               ref_len=lines_info[line_idx]['ref_len'],
                                                                )
         return res
 

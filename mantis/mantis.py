@@ -1,7 +1,7 @@
 try:
-    from mantis.multiprocessing import *
+    from mantis.multi_processing import *
 except:
-    from multiprocessing import *
+    from multi_processing import *
 
 
 def print_citation_mantis():
@@ -27,6 +27,7 @@ def run_mantis(input_path,
                evalue_threshold=None,
                overlap_value=None,
                minimum_consensus_overlap=None,
+               min_identity=None,
                organism_details=None,
                genetic_code=None,
                domain_algorithm=None,
@@ -69,6 +70,7 @@ def run_mantis(input_path,
         evalue_threshold=evalue_threshold,
         overlap_value=overlap_value,
         minimum_consensus_overlap=minimum_consensus_overlap,
+        min_identity=min_identity,
         organism_details=organism_details,
         genetic_code=genetic_code,
         domain_algorithm=domain_algorithm,
@@ -115,6 +117,7 @@ class MANTIS(Multiprocessing):
                  evalue_threshold=None,
                  overlap_value=None,
                  minimum_consensus_overlap=None,
+                 min_identity=None,
                  domain_algorithm=None,
                  sorting_type=None,
                  best_combo_formula=None,
@@ -146,6 +149,7 @@ class MANTIS(Multiprocessing):
         print('------------------------------------------', flush=True, file=self.redirect_verbose)
         self.input_path = input_path
         self.mantis_config = mantis_config
+        self.min_identity = min_identity
 
         # Prediction parameters
         self.evalue_threshold = evalue_threshold
@@ -243,6 +247,7 @@ class MANTIS(Multiprocessing):
             'Target path:\t\t\t' + str(self.input_path) + '\n' if self.input_path else '',
             'E-value threshold:\t\t' + str(self.evalue_threshold) + '\n' if self.evalue_threshold else '',
             'E-value threshold:\t\t' + str(self.default_evalue_threshold) + '\n' if not self.evalue_threshold else '',
+            'Min. sequence identity:\t\t' + str(self.min_identity) + '\n' if self.min_identity and self.min_identity > 0.0 else '',
             'Forcing e-value:\t\t' + str(self.force_evalue) + '\n' if self.force_evalue else '',
             'Overlap value:\t\t\t' + str(self.overlap_value) + '\n' if self.overlap_value else '',
             'Default workers:\t\t' + str(self.default_workers) + '\n' if self.default_workers else '',

@@ -63,6 +63,9 @@ class Metadata_SQLITE_Connector():
         return fetch_command
 
     def yield_metadata(self):
+        # --- Start of inserted debugging block ---
+        print(f"DEBUG: Reading and yielding data from {self.metadata_file_tsv}")
+        # --- End of inserted debugging block ---
         with open(self.metadata_file_tsv, 'r') as file:
             for line in file:
                 row_info = {}
@@ -110,6 +113,9 @@ class Metadata_SQLITE_Connector():
 
     def create_sql_table(self):
         self.get_db_headers()
+        # --- Start of inserted debugging block ---
+        print(f"DEBUG: Using database headers for table creation: {self.db_headers}")
+        # --- End of inserted debugging block ---
         if os.path.exists(self.db_file):
             os.remove(self.db_file)
         self.start_sqlite_cursor()
@@ -121,8 +127,14 @@ class Metadata_SQLITE_Connector():
         create_table_command += ')'
         self.cursor.execute(create_table_command)
         self.sqlite_connection.commit()
+        # --- Start of inserted debugging block ---
+        print("DEBUG: 'METADATA' table created successfully.")
+        # --- End of inserted debugging block ---
         create_index_command = f'CREATE INDEX REF_IDX ON METADATA (REF)'
         self.cursor.execute(create_index_command)
+        # --- Start of inserted debugging block ---
+        print("DEBUG: Index on 'REF' column created successfully.")
+        # --- End of inserted debugging block ---
 
         self.store_metadata()
 
@@ -139,16 +151,32 @@ class Metadata_SQLITE_Connector():
         yield temp
 
     def store_metadata(self):
+        # --- Start of inserted debugging block ---
+        print("DEBUG: Starting store_metadata function.")
+        total_rows_inserted = 0
+        chunk_count = 0
+        # --- End of inserted debugging block ---
         insert_command = self.generate_insert_command()
         metadata_yielder = self.yield_metadata()
         if metadata_yielder:
             generator_insert = self.generate_inserts(metadata_yielder)
             for table_chunk in generator_insert:
                 if table_chunk:
+                    # --- Start of inserted debugging block ---
+                    num_rows = len(table_chunk)
+                    chunk_count += 1
+                    print(f"DEBUG: Preparing to insert chunk {chunk_count} with {num_rows} rows.")
+                    total_rows_inserted += num_rows
+                    # --- End of inserted debugging block ---
                     self.cursor.executemany(insert_command, table_chunk)
             self.sqlite_connection.commit()
+            # --- Start of inserted debugging block ---
+            print(f"DEBUG: Finished storing metadata. Total chunks processed: {chunk_count}, Total rows inserted: {total_rows_inserted}.")
+            # --- End of inserted debugging block ---
 
     def convert_sql_to_dict(self, sql_result):
+        if not sql_result:
+            return {}
         sql_result = sql_result[1:]
         res = {}
         for i in range(len(self.db_headers)):
@@ -166,6 +194,26 @@ class Metadata_SQLITE_Connector():
         fetch_command = self.generate_fetch_command(ref_id)
         try:
             res_fetch = self.cursor.execute(fetch_command).fetchone()
+            
+            # --- Start of inserted debugging block ---
+            if res_fetch is None:
+                print(f'INFO: MANTIS_SETUP: Failed retrieving {ref_id} in {self.db_file}')
+                # Detailed hit info
+                print(f"  - Query Key Details: '{ref_id}' (length: {len(ref_id)}, bytes: {ref_id.encode('utf-8')})")
+                
+                # Head of DB entries for comparison
+                try:
+                    head_command = "SELECT REF FROM METADATA LIMIT 5;"
+                    head_results = self.cursor.execute(head_command).fetchall()
+                    print("  - First 5 keys in the database for comparison:")
+                    for row in head_results:
+                        key = row[0]
+                        print(f"    - DB Key: '{key}' (length: {len(key)}, bytes: {key.encode('utf-8')})")
+                except Exception as db_e:
+                    print(f"  - Could not retrieve sample keys from database. Error: {db_e}")
+                return {}
+            # --- End of inserted debugging block ---
+
             res = self.convert_sql_to_dict(res_fetch)
             return res
         except:
@@ -180,6 +228,8 @@ class Metadata_SQLITE_Connector():
                 ref = line.split('\t')[0]
                 try:
                     ref_info = self.fetch_metadata(ref)
+                    if not ref_info: # Check if the fetch returned an empty dict
+                        res.add(ref)
                 except:
                     print(f'Failed retrieving {ref} in {self.db_file}')
                     res.add(ref)
@@ -189,9 +239,12 @@ class Metadata_SQLITE_Connector():
 if __name__ == '__main__':
     import time
 
+    # metadata_connector = Metadata_SQLITE_Connector('/media/HDD/data/mantis_references/tcdb/metadata.tsv')
     metadata_connector = Metadata_SQLITE_Connector('/media/HDD/data/mantis_references/tcdb/metadata.tsv')
+
     metadata_connector.test_database()
     start = time.time()
     for i in range(10000):
         res = metadata_connector.fetch_metadata('P0A2U6')
     print(time.time() - start)
+

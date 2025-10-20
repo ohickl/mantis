@@ -484,21 +484,35 @@ class Homology_processor():
         hit_counter = set()
         # reading the output file
         with open(output_path, 'r', encoding='utf8') as file:
-            line = file.readline().strip('\n')
+            line = file.readline()
             while line:
-                # try:
-                if True:
-                    line = line.split()
-                    query_name = line[0]
-                    query_len = int(line[1])
-                    ref_name = line[2]
-                    ref_len = int(line[3])
-                    query_start = int(line[4])
-                    query_end = int(line[5])
-                    ref_start = int(line[6])
-                    ref_end = int(line[7])
-                    evalue = float(line[8])
-                    bitscore = float(line[9])
+                line_parts = line.strip('\n').split()
+                if not line_parts:
+                    line = file.readline()
+                    continue
+                try:
+                    # expecting 10 or 11 columns
+                    query_name = line_parts[0]
+                    query_len = int(line_parts[1])
+                    ref_name = line_parts[2]
+                    ref_len = int(line_parts[3])
+                    query_start = int(line_parts[4])
+                    query_end = int(line_parts[5])
+                    ref_start = int(line_parts[6])
+                    ref_end = int(line_parts[7])
+                    evalue = float(line_parts[8])
+                    bitscore = float(line_parts[9])
+                    
+                    approx_pident_val = '-'
+                    if len(line_parts) >= 11:
+                        approx_pident_val = float(line_parts[10])
+
+                    # Minimum Identity Filter
+                    if self.min_identity and self.min_identity > 0.0:
+                        if approx_pident_val != '-' and approx_pident_val < self.min_identity:
+                            line = file.readline()
+                            continue # skip this hit
+
                     # diamond's evalue is not scaled, so we need to multiply by residues count
                     evalue = self.recalculate_evalue(evalue, self.diamond_db_size, count_residues_original_file)
                     # hmmer's coordinates on the seq are always the same, regardless of direction
@@ -520,6 +534,7 @@ class Homology_processor():
                                     'ref_len': ref_len,
                                     'evalue': evalue,
                                     'bitscore': bitscore,
+                                    'approx_pident': approx_pident_val,
                                     'direction': direction,
                                     'ref_start': ref_start if ref_start < ref_end else ref_end,
                                     'ref_end': ref_end if ref_end > ref_start else ref_start,
@@ -529,9 +544,10 @@ class Homology_processor():
                         if get_output:
                             res[query_name]['hits'].append(hit_dict)
                         hit_counter.add(query_name)
-                # except:
-                #    print(f'Could not read line: {line} in file', output_path, flush=True)
-                line = file.readline().strip('\n')
+                except (ValueError, IndexError):
+                   print(f'Could not read line: {line.strip()} in file {output_path}', flush=True)
+
+                line = file.readline()
         return res, hit_counter
 
     def read_domtblout(self, output_path, count_seqs_chunk, count_seqs_original_file, get_output=True):
@@ -675,6 +691,7 @@ class Homology_processor():
                           'Ref_hit_start',
                           'Ref_hit_end',
                           'Ref_length',
+                          'approx_pident',
                           ]
             first_line = '\t'.join(first_line) + '\n'
             output_file.write(first_line)
@@ -700,6 +717,7 @@ class Homology_processor():
                                     str(hit['ref_start']),
                                     str(hit['ref_end']),
                                     str(hit['ref_len']),
+                                    str(hit.get('approx_pident', '-')),
                                     ]
                             line = '\t'.join(line)
                             output_file.write(line + '\n')

@@ -629,54 +629,71 @@ class Assembler(Database_generator, Taxonomy_SQLITE_Connector):
         if check_sql: self.check_sql_databases(ref_dbs)
 
     def get_custom_refs_paths(self, folder=False):
-        try:
-            custom_refs_folders = os.listdir(self.mantis_paths['custom'])
-            for potential_ref_folder in custom_refs_folders:
-                try:
-                    files = os.listdir(self.mantis_paths['custom'] + potential_ref_folder)
-                    for potential_file in files:
-                        if potential_file.endswith('.hmm') or potential_file.endswith('.dmnd'):
-                            if folder:
-                                try:
-                                    yield add_slash(self.mantis_paths['custom'] + potential_ref_folder)
-                                except GeneratorExit:
-                                    return ''
-                            else:
-                                try:
-                                    yield add_slash(self.mantis_paths['custom'] + potential_ref_folder) + potential_file
-                                except GeneratorExit:
-                                    return ''
-                except:
-                    pass
-        except:
-            print(
-                'Custom references folder is missing, did you correctly set the path? If path is not set make sure you didn\'t delete the custom_ref folder!',
-                flush=True, file=self.redirect_verbose)
-            self.passed_check = False
+        """
+        Generate paths for custom references, handling both directories and specific .hmm/.dmnd files.
+        Avoids unnecessary errors by checking file types.
+        """
+        # print(f"Starting get_custom_refs_paths with folder={folder}")
+
+        # Ensure the custom references folder exists
+        custom_base_path = self.mantis_paths.get('custom')
+        if not custom_base_path or not os.path.exists(custom_base_path):
+            print("Custom references folder is missing or invalid. Check the configuration.")
             return
-        with open(self.config_file, 'r') as file:
-            line = file.readline()
-            while line:
-                if line[0] != '#':
-                    if 'custom_ref=' in line:
-                        line = line.strip('\n')
-                        ref_path = line.replace('custom_ref=', '')
+
+        # print(f"Searching custom references in: {custom_base_path}")
+
+        try:
+            # Iterate through items in the custom references base path
+            for item in os.listdir(custom_base_path):
+                item_path = os.path.join(custom_base_path, item)
+
+                if os.path.isdir(item_path):  # Process directories
+                    try:
+                        for potential_file in os.listdir(item_path):
+                            full_file_path = os.path.join(item_path, potential_file)
+                            if potential_file.endswith('.hmm') or potential_file.endswith('.dmnd'):
+                                if folder:
+                                    folder_with_slash = os.path.join(item_path, '')
+                                    print(f"Yielding folder: {folder_with_slash}")
+                                    yield folder_with_slash
+                                else:
+                                    print(f"Yielding file: {full_file_path}")
+                                    yield full_file_path
+                    except Exception as e:
+                        print(f"Error accessing files in directory {item_path}: {e}")
+
+                # elif os.path.isfile(item_path):  # Skip standalone files in the base path
+                #     print(f"Skipping standalone file in base path: {item_path}")
+
+        except Exception as e:
+            print(f"Error accessing custom references folder: {e}. Check the folder permissions or structure.")
+            return
+
+        # Handle specific custom_ref paths from the config file
+        try:
+            with open(self.config_file, 'r') as file:
+                for line in file:
+                    if line.startswith('custom_ref=') and line[0] != '#':
+                        ref_path = line.strip().split('=', 1)[1]
+                        # print(f"Custom ref from config: {ref_path}")
+
                         if not (ref_path.endswith('.hmm') or ref_path.endswith('.dmnd')):
                             if os.path.isdir(ref_path):
                                 for inner_file in os.listdir(ref_path):
                                     if inner_file.endswith('.hmm') or inner_file.endswith('.dmnd'):
-                                        ref_path = add_slash(ref_path) + inner_file
+                                        ref_path = os.path.join(ref_path, inner_file)
+
                         if folder:
-                            try:
-                                yield add_slash(SPLITTER.join(ref_path.split(SPLITTER)[:-1]))
-                            except GeneratorExit:
-                                return ''
+                            folder_with_slash = os.path.dirname(ref_path) + os.sep
+                            # print(f"Yielding folder from config: {folder_with_slash}")
+                            yield folder_with_slash
                         else:
-                            try:
-                                yield ref_path
-                            except GeneratorExit:
-                                return ''
-                line = file.readline()
+                            # print(f"Yielding file from config: {ref_path}")
+                            yield ref_path
+
+        except Exception as e:
+            print(f"Error processing config file for custom references: {e}")
 
     def get_taxon_ref_path(self, taxon_id, db):
         tax_refs = self.get_local_ref_taxon_ids(db=db)
@@ -702,7 +719,7 @@ class Assembler(Database_generator, Taxonomy_SQLITE_Connector):
                 return set(available_taxon_ids)
         else:
             for i in os.listdir(self.mantis_paths[db]):
-                if re.search('\d+', i): res.add(i)
+                if re.search(r'\d+', i): res.add(i)
             return res
 
     def get_local_ref_taxon_ids(self, db):
@@ -713,7 +730,7 @@ class Assembler(Database_generator, Taxonomy_SQLITE_Connector):
                     for i in self.mantis_nogt_tax:
                         res.add(i)
             for i in os.listdir(self.mantis_paths[db]):
-                if re.search('\d+', i): res.add(i)
+                if re.search(r'\d+', i): res.add(i)
         return res
 
     def get_taxon_refs(self, db, folder=False):

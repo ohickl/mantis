@@ -69,6 +69,11 @@ def main():
 
     parser.add_argument('-fo', '--force_output', action='store_true',
                         help='[optional]\tIf you would like to force the output to the folder you specified.')
+    
+    parser.add_argument('--min_identity',
+                        type=float,
+                        default=0.0,
+                        help='Optional. Minimum approximate percent identity for a DIAMOND hit to be retained. Applies only to DIAMOND searches. Hits below this value will be discarded. (Default: 0.0, disabled).')
 
     # general args
     parser.add_argument('-dw', '--default_workers',
@@ -121,6 +126,7 @@ def main():
         default_workers = args.default_workers
         chunk_size = args.chunk_size
         time_limit = args.time_limit
+        min_identity = args.min_identity
         hmmer_threads = args.hmmer_threads
         cores = args.cores
         memory = args.memory
@@ -144,6 +150,7 @@ def main():
                            evalue_threshold=evalue_threshold,
                            overlap_value=overlap_value,
                            minimum_consensus_overlap=minimum_consensus_overlap,
+                           min_identity=min_identity,
                            organism_details=organism_details,
                            genetic_code=genetic_code,
                            domain_algorithm=domain_algorithm,

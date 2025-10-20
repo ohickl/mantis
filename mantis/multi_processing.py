@@ -170,16 +170,17 @@ class Multiprocessing(Assembler, Homology_processor, Metadata, Consensus):
 
         evalue *= 10
         command += f' {threshold_type} {evalue}'
+
         command += f' --notextw {hmm_path} {target_path}'
         return command, domtblout_path
 
     def compile_annotation_job_diamond(self, ref_path, target_path, output_folder, output_initials=''):
         ref = get_path_level(ref_path)
         ref = ref.split('.')[0]
-        # dbsize is set so we can scale it  to sample size
-        command = f'diamond blastp --quiet --dbsize {self.diamond_db_size}'  # --ultra-sensitive '# '
+        # dbsize is set so we can scale it to sample size
+        command = f'diamond blastp --quiet --dbsize {self.diamond_db_size}'  # --ultra-sensitive
         dmndout_path = f'{output_folder}searchout{SPLITTER}{output_initials}{ref}.dmndout'
-        command += f' --out {dmndout_path} --outfmt 6 qseqid qlen sseqid slen qstart qend sstart send evalue bitscore'
+        command += f' --out {dmndout_path} --outfmt 6 qseqid qlen sseqid slen qstart qend sstart send evalue bitscore approx_pident'
         command += f' --threads {self.hmmer_threads}'
         # here we dont multiply by 10 because we will be scalling to sample size anyway, so the real e-value will need to be much lower anyway
         if self.evalue_threshold == 'dynamic':
@@ -253,7 +254,7 @@ class Multiprocessing(Assembler, Homology_processor, Metadata, Consensus):
         print(f'Running homology search command:\n{hs_command}', flush=True, file=stdout_file)
         start_time = time()
         # if we dont want to manage memory or for diamond
-        if self.skip_managed_memory or hs_command.startswith('blastp'):
+        if self.skip_managed_memory or hs_command.startswith('diamond'):
             run_command(hs_command, master_pid=None)
         else:
             run_command(hs_command, master_pid=master_pid, wanted_child='hmmsearch', user_memory=self.user_memory)
